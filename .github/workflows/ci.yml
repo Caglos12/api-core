@@ -103,7 +103,18 @@ jobs:
         run: vendor/bin/pest --colors=always
 
       - name: Documentación OpenAPI (Scramble)
-        run: php artisan scramble:export --path=api.json
+        # Scramble lee el esquema de las tablas para documentar los modelos,
+        # así que necesita una base migrada: se usa SQLite en un archivo temporal.
+        env:
+          DB_CONNECTION: sqlite
+          DB_DATABASE: ${{ runner.temp }}/scramble.sqlite
+          CACHE_STORE: array
+          SESSION_DRIVER: array
+          QUEUE_CONNECTION: sync
+        run: |
+          touch "$DB_DATABASE"
+          php artisan migrate --force --no-interaction
+          php artisan scramble:export --path=api.json
 
       - name: Guardar api.json
         uses: actions/upload-artifact@v7
