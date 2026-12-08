@@ -1,0 +1,6 @@
+# Configuración del linter de Dockerfile (hadolint), usada por el CI
+failure-threshold: warning
+ignored:
+  # apk add sin versión fija: en Alpine las versiones antiguas se retiran del
+  # repositorio y fijarlas rompe el build. Las imágenes base sí van fijadas.
+  - DL3018

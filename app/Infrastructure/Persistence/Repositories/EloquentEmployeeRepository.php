@@ -72,7 +72,7 @@ final class EloquentEmployeeRepository implements EmployeeRepositoryInterface
                     $direction = $descending ? 'desc' : 'asc';
                     $query->orderBy('last_name', $direction)->orderBy('first_name', $direction);
                 }),
-                ])
+            ])
             ->defaultSort('full_name');
     }
 }
