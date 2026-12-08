@@ -1,0 +1,31 @@
+# Actualizaciones automáticas: abre PRs semanales hacia dev
+version: 2
+updates:
+  - package-ecosystem: composerdependabot.ymldependabot.yml
+    directory: /
+    target-branch: dev
+    schedule:
+      interval: weekly
+      day: monday
+      time: "08:00"
+      timezone: America/Mexico_City
+    open-pull-requests-limit: 5
+    groups:
+      laravel-and-spatie:
+        patterns: ["laravel/*", "spatie/*"]
+        update-types: [minor, patch]
+      dev-tooling:
+        dependency-type: development
+        update-types: [minor, patch]
+
+  - package-ecosystem: github-actions
+    directory: /
+    target-branch: dev
+    schedule:
+      interval: weekly
+
+  - package-ecosystem: docker
+    directory: /
+    target-branch: dev
+    schedule:
+      interval: weekly

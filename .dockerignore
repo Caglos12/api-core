@@ -1,0 +1,4 @@
+# Control de versiones / IDE
+.git
+.github
+.gitignore

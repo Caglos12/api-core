@@ -1,0 +1,145 @@
+# CI de la API: se ejecuta en cada Pull Request hacia dev, qas o prod,
+# y lo reutiliza el workflow de CD antes de publicar las imágenes.
+name: CI
+
+on:
+  pull_request:
+    branches: [dev, qas, prod]
+  workflow_call:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.event.pull_request.number || github.sha }}
+  cancel-in-progress: true
+
+env:
+  PHP_VERSION: "8.4"
+  PHP_EXTENSIONS: bcmath, gd, intl, mbstring, pdo_sqlite, redis, zip
+
+jobs:
+  promotion:
+    name: Flujo de ramas
+    if: github.event_name == 'pull_request'
+    runs-on: ubuntu-latest
+    steps:
+      - name: Validar origen del Pull Request
+        env:
+          BASE: ${{ github.base_ref }}
+          HEAD: ${{ github.head_ref }}
+        run: |
+          # dev ← features | qas ← dev | prod ← qas (o hotfix/*)
+          case "$BASE" in
+            qas)
+              [ "$HEAD" = "dev" ] || { echo "::error::A qas solo se integra desde dev (llegó: $HEAD)"; exit 1; } ;;
+            prod)
+              [ "$HEAD" = "qas" ] || [[ "$HEAD" == hotfix/* ]] || { echo "::error::A prod solo se integra desde qas o hotfix/* (llegó: $HEAD)"; exit 1; } ;;
+          esac
+          echo "OK: $HEAD → $BASE"
+
+  quality:
+    name: Calidad (Pint, auditoría)
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v7
+
+      - uses: shivammathur/setup-php@v2
+        with:
+          php-version: ${{ env.PHP_VERSION }}
+          extensions: ${{ env.PHP_EXTENSIONS }}
+          coverage: none
+          tools: composer:v2
+
+      - name: Caché de Composer
+        uses: actions/cache@v6
+        with:
+          path: ~/.composer/cache/files
+          key: composer-${{ runner.os }}-${{ hashFiles('composer.lock') }}
+          restore-keys: composer-${{ runner.os }}-
+
+      - name: Instalar dependencias
+        run: composer install --no-interaction --no-progress --prefer-dist
+
+      - name: Estilo de código (Pint)
+        run: vendor/bin/pint --test
+
+      - name: Auditoría de dependencias
+        run: composer audit --no-dev --abandoned=report
+
+  tests:
+    name: Pruebas (Pest)
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v7
+
+      - uses: shivammathur/setup-php@v2
+        with:
+          php-version: ${{ env.PHP_VERSION }}
+          extensions: ${{ env.PHP_EXTENSIONS }}
+          coverage: none
+          tools: composer:v2
+
+      - name: Caché de Composer
+        uses: actions/cache@v6
+        with:
+          path: ~/.composer/cache/files
+          key: composer-${{ runner.os }}-${{ hashFiles('composer.lock') }}
+          restore-keys: composer-${{ runner.os }}-
+
+      - name: Instalar dependencias
+        run: composer install --no-interaction --no-progress --prefer-dist
+
+      - name: Preparar entorno de pruebas
+        # phpunit.xml fuerza SQLite en memoria, caché array y cola sync:
+        # no hacen falta MySQL ni Redis ni ningún secreto.
+        run: |
+          cp .env.example .env
+          php artisan key:generate --ansi
+
+      - name: Pruebas
+        run: vendor/bin/pest --colors=always
+
+      - name: Documentación OpenAPI (Scramble)
+        run: php artisan scramble:export --path=api.json
+
+      - name: Guardar api.json
+        uses: actions/upload-artifact@v7
+        with:
+          name: openapi-${{ github.sha }}
+          path: api.json
+          retention-days: 14
+
+  docker:
+    name: Imágenes Docker (build)
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@v7
+
+      - name: Lint del Dockerfile (hadolint)
+        uses: hadolint/hadolint-action@v3.5.0
+        with:
+          dockerfile: Dockerfile
+
+      - uses: docker/setup-buildx-action@v4
+
+      - name: Construir imagen app (sin publicar)
+        uses: docker/build-push-action@v7
+        with:
+          context: .
+          target: production
+          push: false
+          cache-from: type=gha,scope=api-core-app
+          cache-to: type=gha,scope=api-core-app,mode=max
+
+      - name: Construir imagen nginx (sin publicar)
+        uses: docker/build-push-action@v7
+        with:
+          context: .
+          target: nginx
+          push: false
+          cache-from: type=gha,scope=api-core-nginx
+          cache-to: type=gha,scope=api-core-nginx,mode=max

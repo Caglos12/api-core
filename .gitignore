@@ -1,0 +1,47 @@
+# ── Dependencias ──
+/vendor
+/node_modules
+
+# ── Entorno y secretos (NUNCA al repositorio: viven en GitHub → Settings → Environments) ──
+.env
+.env.*
+!.env.example
+/auth.json
+/storage/*.key
+
+# ── Artefactos de Laravel ──
+/bootstrap/ssr
+/public/build
+/public/hot
+/public/storage
+/storage/pail
+/storage/debugbar
+/database/*.sqlite
+/database/*.sqlite-journal
+
+# ── Pruebas y documentación generada ──
+/.phpunit.cache
+.phpunit.result.cache
+/coverage
+api.json
+
+# ── Docker / Redis local ──
+dump.rdb
+docker-compose.override.yml
+compose.override.yaml
+
+# ── Editores y sistema ──
+/.fleet
+/.idea
+/.nova
+/.vscode
+/.zed
+.phpactor.json
+.DS_Store
+Thumbs.db
+
+# ── Logs ──
+npm-debug.log
+yarn-error.log
+Homestead.json
+Homestead.yaml
