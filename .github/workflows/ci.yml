@@ -11,8 +11,10 @@ permissions:
   contents: read
 
 concurrency:
-  group: ci-${{ github.event.pull_request.number || github.sha }}
-  cancel-in-progress: true
+  # PR: un push nuevo cancela la corrida anterior del mismo PR.
+  # Llamado desde el CD: un grupo por rama, así qas y prod con el mismo commit no se cancelan entre sí.
+  group: ci-${{ github.workflow }}-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 env:
   PHP_VERSION: "8.4"
